@@ -7,6 +7,28 @@ import re
 root = Path('dist')
 base = '/sop-masjid/'
 errors = []
+
+generic_patterns = [
+    r'BEGIN (?:RSA |EC )?PRIVATE KEY',
+    r'gcp-service-account',
+    r'\.local/',
+]
+marker_file = Path('.local/internal-markers.txt')
+local_markers = []
+if marker_file.is_file():
+    local_markers = [
+        line.strip()
+        for line in marker_file.read_text().splitlines()
+        if line.strip() and not line.strip().startswith('#')
+    ]
+    if not local_markers:
+        raise SystemExit(f'{marker_file} exists but contains no markers')
+marker_pattern = re.compile(
+    '|'.join(generic_patterns + [re.escape(m) for m in local_markers]),
+    re.I,
+)
+print(f'internal markers loaded: {len(local_markers)} local')
+
 class Page(HTMLParser):
     def __init__(self):
         super().__init__(); self.links = []; self.ids = set()
@@ -19,7 +41,7 @@ pages = {}
 for path in root.rglob('*.html'):
     text = path.read_text()
     page = Page(); page.feed(text); pages[path] = page
-    if re.search(r'raudhatul|Boss Said|BEGIN (?:RSA |EC )?PRIVATE KEY|gcp-service-account|\.local/', text, re.I):
+    if marker_pattern.search(text):
         errors.append(f'{path}: internal content marker')
 for path, page in pages.items():
     for link in page.links:
